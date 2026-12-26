@@ -104,6 +104,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 1.2rem; }
 .dist-bar { background: #e8edf1; border-radius: 4px; height: 18px; overflow: hidden; }
 .dist-fill { height: 100%; border-radius: 4px; }
 .dist-fill.green { background: var(--green); }
+.dist-fill.yellow { background: #d9a441; }
 .dist-fill.amber { background: #d9a441; }
 .dist-fill.red { background: var(--red); }
 .dist-count { text-align: right; font-weight: 600; }

@@ -197,12 +197,44 @@ const PLAYBOOKS = {
   'None': {
     title: 'Stay-green play',
     steps: ['Keep the regular cadence: a touchpoint at least every 2 weeks', 'Share one insight or opportunity per month, not just status updates', 'Confirm renewal plans 90 days out, even when health is green']
+  },
+  'General': {
+    title: 'Health improvement play',
+    steps: ['Run a full health review: which signal is dragging the score down?', 'Pick the weakest signal and set one measurable 30-day goal against it', 'Book a working session with the account to tackle it together', 'Re-check the score in 30 days and adjust']
   }
 };
+
+/* Pick the save play for an account. The primary risk flag wins when set;
+   otherwise derive the play from the weakest health signal, so a yellow or
+   red account with no flag never gets the green-only "Stay-green" play. */
+function playFor(a) {
+  if (a.primaryRisk && a.primaryRisk !== 'None' && PLAYBOOKS[a.primaryRisk]) return PLAYBOOKS[a.primaryRisk];
+  const p = computeScore(a).parts;
+  if (p.adoption < 60) return PLAYBOOKS['Low adoption'];
+  if (p.support < 60) return PLAYBOOKS['Support backlog'];
+  if (p.engagement < 60 || p.touch < 60) return PLAYBOOKS['No engagement'];
+  if (p.payment < 75) return PLAYBOOKS['Billing dispute'];
+  return PLAYBOOKS['General'];
+}
 
 /* ================= State ================= */
 const DB_KEY = 'healthboard-db-v1';
 let db = null;
+
+/* Normalize one account record so a partial or corrupted stored record
+   can never crash a render (missing arrays, out-of-range numbers). */
+function normalizeAccount(a) {
+  if (!a || typeof a !== 'object') return null;
+  if (!Array.isArray(a.contacts)) a.contacts = [];
+  if (!Array.isArray(a.touchpoints)) a.touchpoints = [];
+  if (!Array.isArray(a.risks)) a.risks = [];
+  ['adoption', 'support', 'payment', 'engagement', 'prevScore', 'openCases', 'highSeverityCases'].forEach(k => { a[k] = clampNum(a[k]); });
+  a.lastTouchDays = Math.max(0, Math.min(365, Number(a.lastTouchDays) || 0));
+  a.contractValue = Number(a.contractValue) || 0;
+  if (!a.primaryRisk) a.primaryRisk = 'None';
+  if (!a.name) a.name = 'Unnamed account';
+  return a;
+}
 
 function loadDb() {
   try {
@@ -212,7 +244,8 @@ function loadDb() {
       if (parsed && Array.isArray(parsed.accounts) && parsed.accounts.length) {
         db = parsed;
         if (!db.playbookDone) db.playbookDone = {};
-        return;
+        db.accounts = db.accounts.map(normalizeAccount).filter(Boolean);
+        if (db.accounts.length) return;
       }
     }
   } catch (e) { /* corrupted storage: fall through to seed */ }
@@ -274,6 +307,9 @@ function recommendedActions(a) {
   if (s.parts.engagement < 50) out.push({ text: 'Engagement at ' + s.parts.engagement + '% — re-engage the champion with a concrete insight, not a status check.', urgent: true });
   if (s.parts.payment < 75) out.push({ text: 'Payment / onboarding health at ' + s.parts.payment + '% — check billing and onboarding status.', urgent: false });
   const d = daysUntil(a.renewalDate);
+  if (d !== null && d < 0) {
+    out.push({ text: 'Renewal is overdue by ' + Math.abs(d) + ' days — close it out this week.', urgent: true });
+  }
   if (d !== null && d <= 60 && d >= 0) {
     out.push({ text: 'Renewal in ' + d + ' days' + (band(s.total) !== 'green' ? ' and health is not green' : '') + ' — start the renewal conversation now.', urgent: band(s.total) !== 'green' });
   }
@@ -299,7 +335,7 @@ function generateQBR(a) {
   lines.push('WINS THIS QUARTER');
   const wins = [];
   if (s.parts.adoption >= 70) wins.push('Adoption at ' + s.parts.adoption + '% of plan — the account is using the tools it pays for.');
-  if (s.parts.adoption > a.prevScore && s.parts.adoption >= 60) wins.push('Adoption is trending up vs last quarter.');
+  if (s.total > a.prevScore) wins.push('Health score is up ' + (s.total - a.prevScore) + ' points vs last quarter (' + a.prevScore + ' → ' + s.total + ').');
   if (a.openCases === 0) wins.push('Zero open support cases — clean support record this quarter.');
   if (a.lastTouchDays <= 7) wins.push('Active cadence: last touchpoint ' + a.lastTouchDays + ' days ago.');
   if (a.touchpoints.length) wins.push('Recent touchpoints: ' + a.touchpoints.slice(0, 3).map(tp => tp.type + ' on ' + tp.date + ' — ' + tp.note).join(' | '));
@@ -329,10 +365,12 @@ function generateQBR(a) {
   recommendedActions(a).forEach(x => lines.push('- ' + x.text));
   lines.push('');
   lines.push('RENEWAL OUTLOOK');
+  const renewalWhen = d === null ? 'date not set' : d < 0 ? 'overdue by ' + Math.abs(d) + ' days' : 'in ' + d + ' days';
   if (d === null) lines.push('- Renewal date not set.');
+  else if (d < 0) lines.push('- Renewal is ' + renewalWhen + ' — close it out now, even though health is ' + b + '.');
   else if (b === 'green') lines.push('- Health is green and the relationship is active — renewal expected to be straightforward. Confirm terms 90 days out.');
-  else if (b === 'yellow') lines.push('- Health is yellow with ' + d + ' days to renewal — run the save play now and secure a verbal commit at least 30 days before the date.');
-  else lines.push('- Health is RED with ' + d + ' days to renewal — this is an at-risk renewal. Escalate internally and run the save play this week.');
+  else if (b === 'yellow') lines.push('- Health is yellow and renewal is ' + renewalWhen + ' — run the save play now and secure a verbal commit at least 30 days before the date.');
+  else lines.push('- Health is RED and renewal is ' + renewalWhen + ' — this is an at-risk renewal. Escalate internally and run the save play this week.');
   lines.push('');
   lines.push('Key contacts: ' + (a.contacts.length
     ? a.contacts.map(c => c.name + ' (' + c.role + ', ' + c.email + ')').join('; ')
@@ -376,11 +414,11 @@ function renderOverview() {
   const avg = total ? Math.round(scores.reduce((x, y) => x + y, 0) / total) : 0;
   const counts = healthCounts();
   const atRisk = revenueAtRisk();
-  const attention = db.accounts
+  const attentionAll = db.accounts
     .map(a => ({ a, s: computeScore(a) }))
     .filter(x => band(x.s.total) !== 'green' || x.a.lastTouchDays > 21 || x.a.highSeverityCases > 0)
-    .sort((x, y) => x.s.total - y.s.total)
-    .slice(0, 6);
+    .sort((x, y) => x.s.total - y.s.total);
+  const attention = attentionAll.slice(0, 6);
   const renewals = db.accounts
     .map(a => ({ a, d: daysUntil(a.renewalDate) }))
     .filter(x => x.d !== null && x.d >= 0 && x.d <= 90)
@@ -390,8 +428,8 @@ function renderOverview() {
     kpi('Accounts', total, 'in the book') +
     kpi('Portfolio value', fmtMoney(portfolioValue), 'total contract value') +
     kpi('Avg health', avg + ' / 100', counts.green + ' green · ' + counts.yellow + ' yellow · ' + counts.red + ' red') +
-    kpi('Revenue at risk', fmtMoney(atRisk), counts.red + ' red account' + (counts.red === 1 ? '' : 's'), true) +
-    kpi('Need attention', attention.length, 'accounts this week');
+    kpi('Revenue at risk', fmtMoney(atRisk), counts.red + ' red account' + (counts.red === 1 ? '' : 's'), counts.red > 0) +
+    kpi('Need attention', attentionAll.length, 'accounts this week');
 
   $('distribution-chart').innerHTML = ['green', 'yellow', 'red'].map(b => {
     const n = counts[b];
@@ -412,7 +450,7 @@ function renderOverview() {
     '<span>' + fmtDate(x.a.renewalDate) + ' · in ' + x.d + ' days · <span class="band-pill ' + band(computeScore(x.a).total) + '">' + bandLabel(band(computeScore(x.a).total)) + '</span></span></div>'
   ).join('') : '<p class="muted">No renewals in the next 90 days.</p>';
 
-  document.querySelectorAll('[data-open]').forEach(btn => {
+  $('attention-list').querySelectorAll('[data-open]').forEach(btn => {
     btn.addEventListener('click', () => openDetail(btn.dataset.open));
   });
 }
@@ -540,7 +578,7 @@ function renderDetail() {
     recommendedActions(a).map(x => '<div class="action-item' + (x.urgent ? ' urgent' : '') + '">' + esc(x.text) + '</div>').join('') +
     '<h3 style="margin-top:1rem">Open risks</h3>' +
     (a.risks.length ? a.risks.map(r => '<div class="risk-item"><strong>' + esc(r.title) + '</strong><br><span class="muted">' + esc(r.severity) + ' · Owner: ' + esc(r.owner) + ' · Due: ' + esc(r.due) + '</span></div>').join('') : '<p class="muted">No open risks.</p>') +
-    '<div class="inline-form"><input type="text" id="new-risk-title" placeholder="Risk description" maxlength="140"><select id="new-risk-severity"><option>High</option><option>Medium</option><option>Low</option></select><input type="date" id="new-risk-due"><button class="btn btn-small" id="add-risk-btn">Add risk</button></div>' +
+    '<div class="inline-form"><input type="text" id="new-risk-title" placeholder="Risk description" maxlength="140"><select id="new-risk-type" aria-label="Risk type"><option>Low adoption</option><option>Support backlog</option><option>Champion left</option><option>Renewal risk</option><option>Billing dispute</option><option>No engagement</option></select><select id="new-risk-severity"><option>High</option><option>Medium</option><option>Low</option></select><input type="date" id="new-risk-due"><button class="btn btn-small" id="add-risk-btn">Add risk</button></div>' +
     '</div></div>';
 
   $('detail-edit').addEventListener('click', () => openModal(a.id));
@@ -576,13 +614,15 @@ function renderDetail() {
   $('add-risk-btn').addEventListener('click', () => {
     const title = $('new-risk-title').value.trim();
     if (!title) { alert('Enter a risk description.'); return; }
+    const type = $('new-risk-type').value;
     a.risks.push({ title, owner: 'CSM', due: $('new-risk-due').value || todayISO(), severity: $('new-risk-severity').value });
-    if (a.primaryRisk === 'None') a.primaryRisk = 'Low adoption';
+    if (a.primaryRisk === 'None') a.primaryRisk = type;
     saveDb(); renderDetail();
   });
 }
 function signalInput(field, label, value, max) {
-  return '<label>' + label + '<input type="number" data-field="' + field + '" min="0" max="' + (max || 100) + '" value="' + value + '"></label>';
+  const v = max === 365 ? Math.max(0, Math.min(365, Number(value) || 0)) : clampNum(value);
+  return '<label>' + label + '<input type="number" data-field="' + field + '" min="0" max="' + (max || 100) + '" value="' + v + '"></label>';
 }
 function todayISO() {
   const d = new Date();
@@ -599,7 +639,7 @@ function renderPlaybook() {
     return;
   }
   $('playbook-list').innerHTML = atRisk.map(({ a, s }) => {
-    const play = PLAYBOOKS[a.primaryRisk] || PLAYBOOKS['None'];
+    const play = playFor(a);
     const done = db.playbookDone[a.id] || [];
     const doneCount = play.steps.filter((_, i) => done[i]).length;
     const topRisk = a.risks.length ? a.risks[0].title : (a.primaryRisk === 'None' ? 'No risk recorded — score is dragging for another reason.' : a.primaryRisk);
@@ -612,10 +652,10 @@ function renderPlaybook() {
         '<li class="' + (done[i] ? 'done' : '') + '"><label><input type="checkbox" data-account="' + a.id + '" data-step="' + i + '"' + (done[i] ? ' checked' : '') + '> <span>' + esc(step) + '</span></label></li>'
       ).join('') + '</ul></div>';
   }).join('');
-  document.querySelectorAll('[data-open]').forEach(btn => {
+  $('playbook-list').querySelectorAll('[data-open]').forEach(btn => {
     btn.addEventListener('click', () => openDetail(btn.dataset.open));
   });
-  document.querySelectorAll('.playbook-steps input[type="checkbox"]').forEach(cb => {
+  $('playbook-list').querySelectorAll('.playbook-steps input[type="checkbox"]').forEach(cb => {
     cb.addEventListener('change', () => {
       const id = cb.dataset.account;
       const i = Number(cb.dataset.step);
@@ -692,8 +732,9 @@ function saveAccountFromForm(form) {
     db.accounts.push(a);
   }
   saveDb();
+  const wasEditing = !!editingId;
   closeModal();
-  if (editingId) renderDetail(); else showView('accounts');
+  if (wasEditing) renderDetail(); else showView('accounts');
   return true;
 }
 function fail(err, msg) {

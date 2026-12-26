@@ -18,7 +18,7 @@ I work as a Customer Success Manager at Amazon Vendor Services, managing 20 vend
 - **Account list** — 20 sample vendor accounts, sortable by health, trend, contract value, renewal date, last touchpoint, or open cases. Search, filter by health band and risk flag, click any row for the detail view.
 - **Transparent health scoring** — every account's score is computed from five weighted signals, and the breakdown is shown on the account so the math is inspectable. Edit any signal and watch the score update live.
 - **Account detail** — score breakdown, key contacts, touchpoint timeline (with an add-a-touchpoint form), open risks with owner and due date, recommended next actions generated from the live signals, and contract/renewal info.
-- **At-risk playbook** — every red and yellow account with its top risk and a step-by-step save play (adoption rescue, support backlog, champion rebuild, renewal save, billing recovery, re-engagement). Check off steps as you complete them; progress is saved.
+- **At-risk playbook** — every red and yellow account with its top risk and a step-by-step save play (adoption rescue, support backlog, champion rebuild, renewal save, billing recovery, re-engagement, health improvement). Check off steps as you complete them; progress is saved.
 - **QBR prep** — one-click generated QBR brief per account: wins this quarter, health trend, risks, open asks, next steps, and renewal outlook. Copy as plain text or download as a .txt file. Export the full portfolio as CSV.
 
 ## How the health score is calculated
