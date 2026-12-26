@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HealthBoard — Customer Health Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">HB</span>
+    <div>
+      <h1>HealthBoard</h1>
+      <p class="brand-sub">Customer health, risk &amp; QBR prep — one view of the book</p>
+    </div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" data-view="overview">Overview</button>
+    <button class="nav-btn" data-view="accounts">Accounts</button>
+    <button class="nav-btn" data-view="playbook">At-Risk Playbook</button>
+    <button class="nav-btn" data-view="qbr">QBR Prep</button>
+  </nav>
+  <button id="reset-demo" class="btn btn-ghost" title="Restore the original 20 demo accounts">Reset demo data</button>
+</header>
+
+<main>
+  <!-- ============ OVERVIEW ============ -->
+  <section id="view-overview" class="view active">
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="panel-row">
+      <div class="panel">
+        <h2>Health distribution</h2>
+        <div id="distribution-chart"></div>
+        <p class="muted" id="distribution-note"></p>
+      </div>
+      <div class="panel">
+        <h2>Needs attention this week</h2>
+        <div id="attention-list"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Renewals in the next 90 days</h2>
+      <div id="renewal-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ ACCOUNTS ============ -->
+  <section id="view-accounts" class="view">
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search accounts…" aria-label="Search accounts">
+      <select id="filter-band" aria-label="Filter by health band">
+        <option value="">All health bands</option>
+        <option value="green">Green (75+)</option>
+        <option value="yellow">Yellow (50–74)</option>
+        <option value="red">Red (&lt; 50)</option>
+      </select>
+      <select id="filter-risk" aria-label="Filter by risk flag">
+        <option value="">All risk flags</option>
+        <option value="Low adoption">Low adoption</option>
+        <option value="Support backlog">Support backlog</option>
+        <option value="Champion left">Champion left</option>
+        <option value="Renewal risk">Renewal risk</option>
+        <option value="Billing dispute">Billing dispute</option>
+        <option value="No engagement">No engagement</option>
+        <option value="None">No risk flag</option>
+      </select>
+      <button id="add-account-btn" class="btn btn-primary">+ Add account</button>
+    </div>
+    <div class="panel table-panel">
+      <table id="accounts-table">
+        <thead>
+          <tr>
+            <th data-sort="name">Account</th>
+            <th data-sort="score">Health</th>
+            <th data-sort="trend">Trend</th>
+            <th data-sort="value">Contract value</th>
+            <th data-sort="renewal">Renewal</th>
+            <th data-sort="touch">Last touch</th>
+            <th data-sort="cases">Open cases</th>
+            <th data-sort="risk">Risk flag</th>
+          </tr>
+        </thead>
+        <tbody id="accounts-body"></tbody>
+      </table>
+      <p class="muted" id="accounts-count"></p>
+    </div>
+  </section>
+
+  <!-- ============ ACCOUNT DETAIL ============ -->
+  <section id="view-detail" class="view">
+    <button id="back-to-accounts" class="btn btn-ghost">&larr; Back to accounts</button>
+    <div id="detail-body"></div>
+  </section>
+
+  <!-- ============ PLAYBOOK ============ -->
+  <section id="view-playbook" class="view">
+    <p class="lede">Every red and yellow account, its top risk, and the save play to run. Check off steps as you complete them — progress is saved in your browser.</p>
+    <div id="playbook-list"></div>
+  </section>
+
+  <!-- ============ QBR PREP ============ -->
+  <section id="view-qbr" class="view">
+    <div class="panel">
+      <h2>QBR brief generator</h2>
+      <div class="qbr-controls">
+        <select id="qbr-account" aria-label="Choose an account"></select>
+        <button id="qbr-generate" class="btn btn-primary">Generate brief</button>
+        <button id="qbr-copy" class="btn" disabled>Copy as text</button>
+        <button id="qbr-download" class="btn" disabled>Download .txt</button>
+        <button id="qbr-csv" class="btn">Export portfolio CSV</button>
+      </div>
+      <pre id="qbr-output" class="qbr-output">Pick an account and generate a brief. It covers wins this quarter, health trend, risks, open asks, next steps, and the renewal outlook.</pre>
+    </div>
+  </section>
+</main>
+
+<!-- ============ ACCOUNT MODAL ============ -->
+<div id="modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title">Add account</h2>
+    <form id="account-form">
+      <label>Account name <span class="req">*</span>
+        <input type="text" name="name" required maxlength="80" placeholder="e.g. NorthPeak Outdoors">
+      </label>
+      <label>Category
+        <input type="text" name="category" maxlength="40" placeholder="e.g. Home &amp; Kitchen">
+      </label>
+      <label>Segment
+        <select name="segment">
+          <option>Enterprise</option>
+          <option>Mid-Market</option>
+          <option>SMB</option>
+        </select>
+      </label>
+      <label>Contract value (USD) <span class="req">*</span>
+        <input type="number" name="contractValue" required min="1" step="1000" placeholder="500000">
+      </label>
+      <label>Renewal date <span class="req">*</span>
+        <input type="date" name="renewalDate" required>
+      </label>
+      <label>Primary risk flag
+        <select name="primaryRisk">
+          <option value="None">None</option>
+          <option>Low adoption</option>
+          <option>Support backlog</option>
+          <option>Champion left</option>
+          <option>Renewal risk</option>
+          <option>Billing dispute</option>
+          <option>No engagement</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>Health signals (0–100)</legend>
+        <label>Adoption (usage vs plan)
+          <input type="number" name="adoption" min="0" max="100" value="70" required>
+        </label>
+        <label>Support health
+          <input type="number" name="support" min="0" max="100" value="70" required>
+        </label>
+        <label>Payment / onboarding health
+          <input type="number" name="payment" min="0" max="100" value="70" required>
+        </label>
+        <label>Engagement (logins, replies)
+          <input type="number" name="engagement" min="0" max="100" value="70" required>
+        </label>
+      </fieldset>
+      <label>Days since last touchpoint
+        <input type="number" name="lastTouchDays" min="0" max="365" value="7" required>
+      </label>
+      <label>Last quarter health score
+        <input type="number" name="prevScore" min="0" max="100" value="70" required>
+      </label>
+      <label>Open support cases
+        <input type="number" name="openCases" min="0" max="99" value="0" required>
+      </label>
+      <label>High-severity open cases
+        <input type="number" name="highSeverityCases" min="0" max="99" value="0" required>
+      </label>
+      <label>Primary contact name
+        <input type="text" name="contactName" maxlength="60" placeholder="e.g. Dana Whitfield">
+      </label>
+      <label>Primary contact role
+        <input type="text" name="contactRole" maxlength="60" placeholder="e.g. VP Operations">
+      </label>
+      <label>Primary contact email
+        <input type="email" name="contactEmail" maxlength="80" placeholder="e.g. dana@example.com">
+      </label>
+      <p class="form-error hidden" id="form-error"></p>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
