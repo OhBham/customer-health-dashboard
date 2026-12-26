@@ -2,11 +2,15 @@
 
 A customer health dashboard for a Customer Success Manager: one view of a whole book of business — account health, revenue at risk, save plays for at-risk accounts, and QBR prep.
 
+## Live demo
+
+Try it here: https://ohbham.github.io/customer-health-dashboard/
+
+The demo runs entirely in your browser with sample data. Nothing is uploaded anywhere.
+
 ## Why I built this
 
-I manage a 20-account book as a Customer Success Manager, and I kept doing the same work in my head or across five spreadsheets: which accounts are healthy, which ones are quietly going red, who needs a touchpoint this week, and what to walk into a QBR with. HealthBoard is the tool I wanted — one screen that answers "how is my book doing, and what do I do next?"
-
-It is a portfolio project, built to show how I think about customer success: transparent scoring, risk you can act on, and prep that writes itself from the data you already have.
+I work as a Customer Success Manager at Amazon Vendor Services, managing 20 vendor accounts and an $850M+ portfolio. A CSM's book lives or dies on knowing which accounts are drifting before they churn, and I kept doing that work in my head or across five spreadsheets. I built HealthBoard to give myself one view of health, risk, and QBR prep, so I always know how my book is doing and what to do next.
 
 ## What it does
 
@@ -39,6 +43,10 @@ No build step, no dependencies, no server needed.
 2. Enable GitHub Pages on the repository and open the published URL.
 
 All data stays in your browser (localStorage). Add, edit, or delete accounts freely — **Reset demo data** in the top bar restores the original 20 sample accounts.
+
+## Screenshots
+
+Screenshots are coming once the live demo is up.
 
 ## Sample data
 
