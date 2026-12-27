@@ -46,7 +46,7 @@ All data stays in your browser (localStorage). Add, edit, or delete accounts fre
 
 ## Screenshots
 
-Screenshots are coming once the live demo is up.
+![HealthBoard overview](screenshots/healthboard-overview.png)
 
 ## Sample data
 
